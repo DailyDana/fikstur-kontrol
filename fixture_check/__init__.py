@@ -4,4 +4,4 @@ from .fixture import Fixture
 from .tolerance import Fit, Tolerance
 
 __all__ = ["Fit", "Fixture", "Tolerance"]
-__version__ = "0.1.0"
+__version__ = "0.2.0"
