@@ -222,6 +222,30 @@ def axis_angle_diff(a: float, b: float) -> float:
     return min(diff, 180.0 - diff)
 
 
+def is_hole_face(face) -> bool:
+    """True if a cylindrical face is concave (a hole wall): its outward normal points towards the axis.
+
+    A boss, a lug arc or a rib around a hole is coaxial with it but convex; taking it for the hole gives a wrong
+    diameter and switches off checks that compare against the hole (pin shoulder, gauge coverage)."""
+    p = face.position_at(0.5, 0.5)
+    n = face.normal_at(p)
+    ax = face.axis_of_rotation
+    o, d = Vector(ax.position), Vector(ax.direction).normalized()
+    radial = (p - o) - d * (p - o).dot(d)
+    return n.dot(radial) < 0
+
+
+def hole_diameters(body: Shape) -> list[tuple[float, Vector, Vector]]:
+    """Like cylinder_diameters, but only concave cylindrical faces (hole walls)."""
+    result = []
+    for f in body.faces():
+        if f.geom_type != GeomType.CYLINDER or not is_hole_face(f):
+            continue
+        ax = f.axis_of_rotation
+        result.append((2.0 * f.radius, Vector(ax.position), Vector(ax.direction)))
+    return result
+
+
 def cylinder_diameters(body: Shape) -> list[tuple[float, Vector, Vector]]:
     """List of (diameter, axis_origin, axis_direction) for all cylindrical faces of `body`."""
     result = []

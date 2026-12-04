@@ -896,7 +896,12 @@ class Fixture:
                           and abs(Vector(f.axis_of_rotation.direction).dot(direction)) > 0.9999
                           and 2 * f.radius > go_dia
                           and _distance_to_axis(Vector(f.axis_of_rotation.position), go_axis, direction)
-                          <= (2 * f.radius - go_dia) / 2 + 1e-6]
+                          <= (2 * f.radius - go_dia) / 2 + 1e-6
+                          and geo.is_hole_face(f)]
+            # the gauged bore is the narrowest coaxial one; counterbores are wider
+            if hole_faces:
+                narrow = min(2 * f.radius for f in hole_faces)
+                hole_faces = [f for f in hole_faces if 2 * f.radius < narrow + 1e-3]
             hole_mouth = None
             if not hole_faces:
                 a = a.assert_scalar(f"{prefix}:hole_not_found", 0.0, ge=1.0,
@@ -1128,7 +1133,9 @@ def _measure_pin(pin: Part, part: Part, frame) -> dict | None:
 
     # hole: cylindrical faces on the part parallel and close to the pin axis
     candidates = []
-    for c, o, d in geo.cylinder_diameters(part):
+    # (concave faces only: a coaxial boss or lug arc is not the hole; of coaxial bores, the narrowest is the one the
+    # pin engages, a counterbore is wider)
+    for c, o, d in geo.hole_diameters(part):
         if abs(d.dot(frame.n)) < 0.9999:
             continue
         dist = _distance_to_axis(o, center3, frame.n)
@@ -1136,7 +1143,8 @@ def _measure_pin(pin: Part, part: Part, frame) -> dict | None:
             candidates.append((dist, c, o))
     if not candidates:
         return {"error": "no hole found in the part around the pin"}
-    dist, hole_dia, hole_o = min(candidates, key=lambda x: (x[0], -x[1]))
+    nearest = min(x[0] for x in candidates)
+    dist, hole_dia, hole_o = min((x for x in candidates if x[0] <= nearest + 0.05), key=lambda x: x[1])
     diff = Vector(center3) - Vector(hole_o)
     diff = diff - frame.n * diff.dot(frame.n)
     # slot: two half-cylinders of the same diameter at different centers -> long axis angle (from u axis)

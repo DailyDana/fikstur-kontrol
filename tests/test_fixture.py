@@ -355,3 +355,38 @@ def test_reversed_nogo_is_a_warn_record():
     assert "warn:gauge:GO:nogo_reversed" in r
     with pytest.raises(ValueError):
         _stepped_gauge_fixture(10, "sideways")
+
+
+# --- coaxial outer cylinders must not be taken for the hole (FTC-10: lug arc around a datum hole) ------
+
+def _bossed_part():
+    """Synthetic part with a Ø20 boss on top around the Ø9 datum B hole: its outer face is coaxial with the hole."""
+    return s.part() + s._cylinder(-30, 0, 42, 48, 10) - s._cylinder(-30, 0, 39, 49, 4.5)
+
+
+def test_coaxial_boss_is_not_the_hole():
+    g = s.bodies()
+    g["Part"] = _bossed_part()
+    g["Pin_B"] = s._cylinder(-30, 0, 20, 38, 8) + s._cylinder(-30, 0, 38, 50, s.PIN_DIA / 2)
+    r = results(s.fixture(g))
+    assert r["pin:Pin_B:cad_dia_clearance_mm"].value == pytest.approx(0.032, abs=1e-3)
+    assert r["pin:Pin_B:shoulder_gap_mm"].value == pytest.approx(2.0, abs=1e-3)
+
+
+def test_shoulder_touching_part_fails_next_to_a_boss():
+    g = s.bodies()
+    g["Part"] = _bossed_part()
+    g["Pin_B"] = s._cylinder(-30, 0, 20, 40, 8) + s._cylinder(-30, 0, 40, 50, s.PIN_DIA / 2)
+    assert "pin:Pin_B:shoulder_gap_mm" in failed(s.fixture(g))
+
+
+def test_gauge_measures_the_bore_not_a_coaxial_boss():
+    from build123d import Pos, Rot
+    g = s.bodies()
+    g["Part"] = (g["Part"] + s._box(-60, -58, -10, 10, 42, 60)
+                 + Pos(-61, 0, 52) * Rot(0, 90, 0) * s.Cylinder(5, 2))           # Ø10 boss X -62..-60
+    g["Part"] = g["Part"] - Pos(-60, 0, 52) * Rot(0, 90, 0) * s.Cylinder(3, 6)   # Ø6 bore through both
+    g["GO"] = Pos(-76, 0, 52) * Rot(0, 90, 0) * s.Cylinder(2, 20)
+    r = results(s.fixture(g).go_nogo_gauge("GO", direction=(1, 0, 0), stroke=10, go_dia=4.0))
+    x = r["gauge:GO:go_covers_hole_mm"]
+    assert "Ø6.000" in x.detail and "-62.00..-58.00" in x.detail, x.detail
